@@ -9,17 +9,21 @@ prototype control plane for that model.
 The `%skiffs` Gall agent currently supports:
 
 - allocating deterministic skiff IDs like `%skiff-1`
+- allocating native moon-backed skiff records without booting a moon
+- recording whether a native moon-backed skiff has been registered by its parent
 - claiming an allocated skiff
 - recording attestation metadata and marking a skiff active
 - revoking a skiff
 - storing group trust policies
 - starting, finishing, and aborting promotion to a running ship
+- evaluating a skiff against a stored group policy
+- accepting generic proxy request envelopes with default no-response behavior
 - reading full state, skiff lists, group lists, and single records with noun scries
 - reading full state, skiff summaries, and group summaries as JSON scries
 
 This is still a local Gall prototype. It does not yet verify real signatures,
-emit watch facts, expose an HTTP JSON API, or implement group-policy
-evaluation.
+drive parent-side `|moon` registration, emit watch facts, or expose an HTTP JSON
+API.
 
 ## Build and Install
 
@@ -51,6 +55,24 @@ Allocate a skiff:
 :skiffs &skiffs-action [%allocate-skiff sponsor-id=~zod ship-type=%planet owner-ref=~ meta=~]
 ```
 
+Allocate a native moon-backed skiff:
+
+```hoon
+:skiffs &skiffs-action [%allocate-moon-skiff moon-id=~mister-dozzod-dozzod-dozzod parent-id=~zod public-key-ref=`'moon-key-1' custody=%claimant-held owner-ref=~ meta=~]
+```
+
+Mark a native moon-backed skiff as registered:
+
+```hoon
+:skiffs &skiffs-action [%mark-registered skiff-id=%skiff-1 public-key-ref=~]
+```
+
+Mark it as unregistered:
+
+```hoon
+:skiffs &skiffs-action [%mark-unregistered skiff-id=%skiff-1]
+```
+
 List skiffs as a raw noun:
 
 ```hoon
@@ -79,6 +101,12 @@ Claim the skiff:
 
 ```hoon
 :skiffs &skiffs-action [%claim-skiff skiff-id=%skiff-1 claimant='owner-one' challenge-response='response-one']
+```
+
+Issue an attestation challenge:
+
+```hoon
+:skiffs &skiffs-action [%issue-challenge skiff-id=%skiff-1 challenge='challenge-one' expires-at=~2026.6.1..00.00.00]
 ```
 
 Attest the skiff:
@@ -146,3 +174,24 @@ Read one group policy as readable JSON:
 ```hoon
 (en:json:html .^(json %gx /=skiffs=/group-json/group-1/json))
 ```
+
+Evaluate a skiff against a group policy:
+
+```hoon
+.^(@tas %gx /=skiffs=/evaluate/skiff-1/group-1/noun)
+```
+
+Evaluate a skiff against a group policy as readable JSON:
+
+```hoon
+(en:json:html .^(json %gx /=skiffs=/evaluate-json/skiff-1/group-1/json))
+```
+
+Send a generic proxy request envelope:
+
+```hoon
+:skiffs &skiffs-action [%proxy-request request=[skiff-id=%skiff-1 target=[app=%noltbook mark=%noltbook-action capability=%group-write] group-id=`%group-1 payload=~]]
+```
+
+The default proxy behavior is no response. App-specific shims decide which
+requests are meaningful.

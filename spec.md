@@ -10,6 +10,8 @@ v0
 - `Host`: the runtime or service that stores skiff state and acts on its behalf.
 - `Claimant`: the person or agent attempting to take control of a skiff identity.
 - `Promotion`: the transition from hosted identity to a real running ship.
+- `Native moon-backed skiff`: a skiff record backed by an actual moon identity
+  administered by its parent ship, but not necessarily booted as a running moon.
 
 ## Scope
 This spec covers the hosted identity layer, not a full Urbit ship runtime.
@@ -27,6 +29,8 @@ It does not define L2, and it does not replace Urbit's native sponsorship model.
 - The system MUST support a proof of key control before activating a skiff.
 - The system MUST allow each consuming group to decide whether to trust a skiff.
 - The system MUST support a promotion path from hosted identity to running ship.
+- The system MUST distinguish a lightweight hosted record from a native
+  moon-backed skiff.
 - The system SHOULD preserve identity continuity through promotion.
 - The system SHOULD allow skiffs to be distinguished visually by consuming apps.
 - The system MUST NOT require L2.
@@ -57,11 +61,40 @@ It does not define L2, and it does not replace Urbit's native sponsorship model.
 
 Booting a full ship becomes necessary only when the identity needs to behave as a live Arvo instance on the network.
 
+## Identity Backing
+Skiffs should record how the hosted identity is backed:
+
+- `hosted-record`: an app-layer identity record without native ship registration.
+- `native-moon`: a real moon identity administered by the parent ship, possibly
+  allocated and attested before boot.
+- `native-planet`: reserved for future use where a planet identity is already
+  natively controlled outside this service.
+
+Native moon-backed skiffs are the preferred first implementation target. They
+fit Urbit's existing model because moons are subordinate to their parent and the
+parent already manages their networking keys, life/rift state, discovery, and
+relay.
+
+The service should also record key custody:
+
+- `host-held`: the host controls the private key material.
+- `claimant-held`: the claimant controls the private key material and proves possession.
+- `public-only`: the service only stores a public key or key reference.
+
+For now, the skiff service stores the moon ship, parent ship, public key
+reference, custody mode, and registration flag. It does not boot a moon runtime.
+Parent-side moon registration is explicit state. The service can record that
+registration has happened, but the current prototype does not yet drive `|moon`
+or verify Jael state itself.
+
 ## Identity State
 A skiff record should minimally track:
 - skiff ID
 - ship type, such as planet or moon
 - sponsor identity
+- identity backing, such as hosted record or native moon
+- native ship and parent ship references when applicable
+- key custody mode and public key reference when applicable
 - claimed key material or key reference
 - attestation status
 - trust policy state
@@ -87,11 +120,14 @@ State rules:
 - `running` means the identity is backed by a live booted ship.
 - `revoked` means the record is no longer valid for trust decisions.
 
+For native moon-backed skiffs, `active-hosted` is not sufficient by itself for
+group acceptance. The skiff must also have recorded parent-side registration.
+
 ## Attestation Flow
 1. Sponsor allocates a skiff ID.
-2. Service issues a challenge.
+2. Service issues a challenge and records its expiry.
 3. Claimant signs the challenge with the relevant key.
-4. Service verifies the signature.
+4. Service verifies that the attestation matches the issued challenge.
 5. Service binds the proof to the hosted record.
 6. Service marks the skiff active for the permitted groups.
 
@@ -99,6 +135,8 @@ Notes:
 - The host does not need to boot the ship to verify the signature.
 - The host should retain proof metadata so later promotion can reuse it.
 - The signature format should be simple enough for external clients and Urbit apps to produce and verify.
+- For native moon-backed skiffs, parent-side moon registration can be treated as
+  a separate native backing step from claimant attestation.
 
 ### Suggested attestation fields
 - `skiff_id`
@@ -129,6 +167,29 @@ Policy options may include:
 
 The policy decision belongs to the receiving group, not the issuer.
 
+The first Gall implementation exposes policy evaluation with four outcomes:
+`allowed`, `restricted`, `denied`, and `needs-review`. It evaluates the stored
+skiff status, sponsor allowlist, sponsor denylist, and approval mode. It does
+not yet verify cryptographic signatures or evaluate richer role-specific
+permissions. Native moon-backed skiffs must be marked registered before they can
+evaluate as accepted.
+
+## Noltbook Capability Model
+From Noltbook's perspective, a skiff should behave like a normal moon for group
+participation. A trusted skiff can write to a Noltbook group because the group
+data is written by the host.
+
+Skiffs MUST NOT be allowed to create artefacts in Noltbook. Artefact creation is
+reserved for real running ships or whatever identity class Noltbook explicitly
+chooses to trust for that operation. This is a capability distinction, not a
+membership distinction: a skiff may be accepted into a group and still be denied
+artefact creation.
+
+The group policy model should eventually separate admission from capabilities.
+For Noltbook, the first capability split is:
+- group write: allowed for accepted skiffs
+- artefact creation: denied for skiffs
+
 ## Interoperability Contract
 For another group to accept a skiff, it should be able to verify:
 - who sponsored the skiff
@@ -146,6 +207,7 @@ That means a Noltbook group can choose, independently:
 - whether to allow skiffs
 - whether to allow skiffs from any issuer or only from certain sponsors
 - whether to require extra verification before accepting a skiff
+- which capabilities accepted skiffs receive inside the group
 
 ### UI implication
 Apps like Noltbook can display skiff identities differently from real ships, for example by using a different color or badge.
@@ -200,4 +262,3 @@ Those are UI conventions, not protocol requirements.
 - Should the first implementation be Gall-only, or a Gall app plus an external service wrapper?
 - Should promotion preserve the same ship identifier, or produce a linked replacement identity?
 - Should the claim proof be pure signature, or signature plus on-chain sponsorship reference?
-
