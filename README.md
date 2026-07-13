@@ -1,8 +1,9 @@
 # Skiffs
 
-Skiffs are hosted, Urbit-shaped identities that can be allocated and managed by
-a Gall service without immediately booting a full ship. The current desk is a
-prototype control plane for that model.
+`%skiffs` is a host-ship control plane for Theseus fleets and the lightweight
+auth records around them. A skiff can still be a hosted, Urbit-shaped identity,
+but the project now treats that identity as something that may be promoted into
+or attached to a running Theseus ship.
 
 ## Current State
 
@@ -18,12 +19,20 @@ The `%skiffs` Gall agent currently supports:
 - starting, finishing, and aborting promotion to a running ship
 - evaluating a skiff against a stored group policy
 - accepting generic proxy request envelopes with default no-response behavior
-- reading full state, skiff lists, group lists, and single records with noun scries
-- reading full state, skiff summaries, and group summaries as JSON scries
+- defining fleets of Theseus-backed members
+- adding and removing fleet members
+- booting, pausing, unpausing, killing, and caching fleet members by poking `%theseus`
+- recording email login-code requests, verification state, and delivery status
+- reading full state, skiff lists, group lists, fleet lists, auth records, and
+  single records with noun scries
+- reading full state, skiff summaries, group summaries, fleet summaries, and
+  auth summaries as JSON scries
 
 This is still a local Gall prototype. It does not yet verify real signatures,
-drive parent-side `|moon` registration, emit watch facts, or expose an HTTP JSON
-API.
+drive parent-side `|moon` registration, send email by itself, or expose an HTTP
+JSON API. The intended shape is that `%skiffs` owns the fleet and auth state,
+while a small delivery adapter can subscribe to auth facts and report whether an
+email was sent.
 
 ## Build and Install
 
@@ -195,3 +204,44 @@ Send a generic proxy request envelope:
 
 The default proxy behavior is no response. App-specific shims decide which
 requests are meaningful.
+
+Create a Theseus fleet:
+
+```hoon
+:skiffs &skiffs-action [%create-fleet fleet-id=%alpha title='Alpha fleet' default-cache=%alpha default-desks=~[%base] meta=~]
+```
+
+Add a moon member to the fleet:
+
+```hoon
+:skiffs &skiffs-action [%add-fleet-member fleet-id=%alpha skiff-id=%skiff-1 ship=~mister-dozzod-dozzod-dozzod cache=~ desks=~ meta=~]
+```
+
+Boot, pause, resume, or kill that member:
+
+```hoon
+:skiffs &skiffs-action [%boot-member fleet-id=%alpha skiff-id=%skiff-1]
+:skiffs &skiffs-action [%pause-member fleet-id=%alpha skiff-id=%skiff-1]
+:skiffs &skiffs-action [%unpause-member fleet-id=%alpha skiff-id=%skiff-1]
+:skiffs &skiffs-action [%kill-member fleet-id=%alpha skiff-id=%skiff-1]
+```
+
+Read fleets as JSON:
+
+```hoon
+(en:json:html .^(json %gx /=skiffs=/fleets-json/json))
+```
+
+Request and verify an email login code:
+
+```hoon
+:skiffs &skiffs-action [%request-login-code email='alice@example.com' skiff-id=%skiff-1 code-hash=0x1234 expires-at=~2026.7.13..12.00.00]
+:skiffs &skiffs-action [%mark-auth-sent email='alice@example.com']
+:skiffs &skiffs-action [%verify-login-code email='alice@example.com' code-hash=0x1234]
+```
+
+Read auth records as JSON:
+
+```hoon
+(en:json:html .^(json %gx /=skiffs=/auth-json/json))
+```

@@ -14,15 +14,21 @@ v0
   administered by its parent ship, but not necessarily booted as a running moon.
 
 ## Scope
-This spec covers the hosted identity layer, not a full Urbit ship runtime.
+This spec covers the hosted identity layer, Theseus fleet orchestration records,
+and login-code auth state. It does not define a full replacement for Theseus or
+for Urbit's native networking.
 
 It is intended to support:
 - outsider onboarding through skiff planets
 - AI agent identities through skiff moons
 - group-specific trust decisions
 - later promotion to a booted ship
+- host-ship orchestration of Theseus fleets
+- simple email login workflows where the host ship owns the auth state
 
 It does not define L2, and it does not replace Urbit's native sponsorship model.
+Email transport may be handled by an external adapter, but the request,
+verification, expiry, and delivery state belongs in `%skiffs`.
 
 ## Normative Requirements
 - The system MUST support hosted identities that are not booted ships.
@@ -31,6 +37,9 @@ It does not define L2, and it does not replace Urbit's native sponsorship model.
 - The system MUST support a promotion path from hosted identity to running ship.
 - The system MUST distinguish a lightweight hosted record from a native
   moon-backed skiff.
+- The system MUST support grouping bootable/runnable members into named fleets.
+- The system MUST support host-side login-code records that can be delivered by
+  a sidecar or other adapter.
 - The system SHOULD preserve identity continuity through promotion.
 - The system SHOULD allow skiffs to be distinguished visually by consuming apps.
 - The system MUST NOT require L2.
@@ -60,6 +69,10 @@ It does not define L2, and it does not replace Urbit's native sponsorship model.
 4. Apps interact with the skiff through the service boundary.
 
 Booting a full ship becomes necessary only when the identity needs to behave as a live Arvo instance on the network.
+
+For running Theseus fleets, `%skiffs` is responsible for desired state and
+operator commands. `%theseus` remains responsible for the low-level boot,
+pause, cache, and kill machinery.
 
 ## Identity Backing
 Skiffs should record how the hosted identity is backed:
@@ -173,6 +186,71 @@ skiff status, sponsor allowlist, sponsor denylist, and approval mode. It does
 not yet verify cryptographic signatures or evaluate richer role-specific
 permissions. Native moon-backed skiffs must be marked registered before they can
 evaluate as accepted.
+
+## Theseus Fleet Model
+`%skiffs` can group running or planned Theseus ships into fleets. A fleet has:
+- a fleet ID
+- a display title
+- default cache name
+- default desk list
+- member records
+- metadata
+
+A fleet member has:
+- a skiff ID
+- the backing ship
+- current orchestration status
+- cache name
+- desk list
+- last-started and last-stopped timestamps
+- metadata
+
+The first implementation stores this desired/control-plane state in `%skiffs`
+and emits `%theseus-action` pokes for direct operations such as boot, pause,
+unpause, kill, and cache. Desk commit and dojo command actions are modeled in
+the interface but are intentionally not wired until `%skiffs` imports or shares
+the richer Theseus helper structures cleanly.
+
+Suggested fleet member states:
+- `planned`
+- `booting`
+- `running`
+- `paused`
+- `stopped`
+- `failed`
+
+## Email Auth Model
+Email auth is modeled as a host-ship record, not as broker-owned state. A login
+request records:
+- email address
+- skiff ID
+- optional moon
+- code hash
+- issue time
+- expiry time
+- verification status
+- delivery status
+- attempt count
+
+The raw email address and code hash are enough for the prototype, but a
+production implementation should decide whether to store normalized addresses,
+salted hashes, and audit metadata.
+
+Suggested auth states:
+- `pending`
+- `verified`
+- `expired`
+- `revoked`
+
+Suggested delivery states:
+- `queued`
+- `sent`
+- `failed`
+
+The email sender can be a small external adapter: watch `%skiffs` auth facts,
+deliver the code or magic link, then poke `%mark-auth-sent` or
+`%mark-auth-failed`. Verification stays in `%skiffs` through
+`%verify-login-code`.
 
 ## Noltbook Capability Model
 From Noltbook's perspective, a skiff should behave like a normal moon for group
